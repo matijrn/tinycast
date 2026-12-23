@@ -47,6 +47,9 @@ latest_beta() {
 
 base_of() { git -C "$1" describe --tags --abbrev=0 --match 'v*-beta.*' "$2"; }
 
+# El último commit que cambia la app: tocar solo mati/ no obliga a compilar ni a instalar otra vez.
+app_rev() { git -C "$1" log -1 --format=%H "$2" -- . ':(exclude)mati'; }
+
 beta_number() { echo "${1##*-beta.}"; }
 
 plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true; }
@@ -98,7 +101,7 @@ build_in_cloud() {
         echo "Hay cambios sin commit en $dir." | tee "$DETAIL_FILE"
         return 1
     fi
-    sha="$(git -C "$dir" rev-parse HEAD)" || return 1
+    sha="$(app_rev "$dir" HEAD)" || return 1
     ref="compilar/${tag#v}"
     RUN_ID="$(run_for "$sha")" || return 3
     if [ -n "$RUN_ID" ]; then
@@ -110,7 +113,7 @@ build_in_cloud() {
         esac
     else
         log "Subiendo ${tag#v} con tus cambios a $FORK para compilarla…"
-        git -C "$dir" push -q -f origin "HEAD:refs/heads/$ref" || return 3
+        git -C "$dir" push -q -f origin "$sha:refs/heads/$ref" || return 3
         while [ -z "$RUN_ID" ]; do
             [ $waited -lt 180 ] || { log "GitHub no empezó a compilar."; return 3; }
             sleep 10
@@ -199,7 +202,7 @@ ask_claude() {
         # Cada compilación en GitHub tarda: sus comandos pueden durar hasta dos horas.
         GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true \
             BASH_DEFAULT_TIMEOUT_MS=7200000 BASH_MAX_TIMEOUT_MS=7200000 \
-            claude -p "$(cat "$request")" \
+            claude -p "$(cat "$request")" --model opus \
             --permission-mode acceptEdits \
             --allowedTools Read Edit Write Glob Grep \
             "Bash(git status:*)" "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" \
@@ -312,7 +315,7 @@ NEWER=0
 [ "$(beta_number "$LATEST")" -gt "$(beta_number "$BASE")" ] && NEWER=1
 OURS=0
 [ -d "$DEST" ] && [ "$(team_of "$DEST")" = "${IDENTITY#* }" ] &&
-    [ "$(cat "$INSTALLED_REV" 2>/dev/null)" = "$REV" ] && OURS=1
+    [ "$(cat "$INSTALLED_REV" 2>/dev/null)" = "$(app_rev "$REPO" "$BRANCH")" ] && OURS=1
 FAILED_BEFORE="$(cat "$FAILURE" 2>/dev/null || true)"
 case "$FAILED_BEFORE" in
 "$LATEST $REV "*) FAILED_BEFORE="${FAILED_BEFORE##* }" ;;
@@ -399,7 +402,7 @@ fi
 
 promote_candidate || give_up instalar "cambios sin guardar" "Tu carpeta tiene cambios que chocan; la versión nueva está en la rama $CANDIDATE."
 install_app || give_up instalar "no pude instalarla" "Permite a bash en Ajustes → Privacidad y seguridad → Gestión de apps."
-git -C "$REPO" rev-parse "$BRANCH" >"$INSTALLED_REV"
+app_rev "$REPO" "$BRANCH" >"$INSTALLED_REV"
 rm -rf "$FAILURE" "$DOWNLOAD"
 git -C "$REPO" push -q -f origin "$BRANCH" 2>/dev/null || log "No pude subir la rama $BRANCH a tu fork."
 log "Listo: $APP_NAME ${TARGET#v} con tus cambios."
