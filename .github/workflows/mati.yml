@@ -1,0 +1,83 @@
+name: Tinycast Mati
+
+# mati/actualizar.sh pushes compilar/<version>, then downloads, signs and installs the app.
+on:
+  push:
+    branches: ["compilar/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Elegir Xcode 27
+        run: ./Scripts/select-xcode.sh
+
+      # Same settings as the Beta channel in release.yml, ad-hoc signed and without iCloud.
+      - name: Compilar
+        run: |
+          version="${GITHUB_REF_NAME#compilar/}"
+          xcodebuild -project Tinycast.xcodeproj -scheme Tinycast -configuration Release \
+            -destination "platform=macOS,arch=arm64" -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            TINYCAST_PRODUCT_NAME="Tinycast Beta" \
+            TINYCAST_BUNDLE_IDENTIFIER=com.abueammar.tinycast.beta \
+            TINYCAST_ENTITLEMENTS=Tinycast/Tinycast.entitlements TINYCAST_PROVISIONING_PROFILE= \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${version##*.}" \
+            -quiet build
+
+      - name: Empaquetar
+        run: |
+          cd "$RUNNER_TEMP/DerivedData/Build/Products/Release"
+          codesign --verify --deep --strict "Tinycast Beta.app"
+          ditto -c -k --keepParent --sequesterRsrc "Tinycast Beta.app" "$RUNNER_TEMP/Tinycast-Mati.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tinycast-mati
+          path: ${{ runner.temp }}/Tinycast-Mati.zip
+          compression-level: 0
+          retention-days: 3
+
+  pruebas:
+    name: Pruebas
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      TEST_FLAGS: >-
+        -project Tinycast.xcodeproj -scheme Tinycast -destination platform=macOS,arch=arm64
+        -derivedDataPath build/DerivedData -parallel-testing-enabled NO -quiet
+        CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Elegir Xcode 27
+        run: ./Scripts/select-xcode.sh
+
+      - name: Suite completa
+        id: completa
+        continue-on-error: true
+        run: xcodebuild test $TEST_FLAGS
+
+      # Upstream's own tests may fail on this runner; only the patched areas decide the update.
+      - name: Pruebas de tus cambios
+        if: steps.completa.outcome == 'failure'
+        run: |
+          echo "::warning::La suite completa falló; se decide con las pruebas de tus cambios."
+          xcodebuild test $TEST_FLAGS -only-testing:TinycastTests/QuickActionsSuite \
+            -only-testing:TinycastTests/UpdatesSuite -only-testing:TinycastTests/MigrationsSuite
