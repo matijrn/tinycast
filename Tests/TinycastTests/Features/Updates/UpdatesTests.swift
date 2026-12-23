@@ -67,7 +67,7 @@ extension UpdatesSuite {
 
         @Test(arguments: [
             (String?.some("com.abueammar.tinycast"), ReleaseChannel.stable, true),
-            ("com.abueammar.tinycast.beta", .beta, true),
+            ("com.abueammar.tinycast.beta", .beta, false),
             ("com.abueammar.tinycast.dev", .development, false),
             (String?.none, .development, false)
         ])

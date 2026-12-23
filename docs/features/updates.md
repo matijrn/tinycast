@@ -172,3 +172,8 @@ release wants the website's changelog to show has to go above that marker; see
 **Both Homebrew casks must declare `auto_updates true`.** Without it Homebrew
 compares its Caskroom receipt against the cask version, sees a self-updated app as outdated forever,
 and re-installs over it on the next `brew upgrade`.
+
+## Tinycast Mati
+
+In this fork Beta never updates itself, since an official build would replace the patched one.
+`mati/actualizar.sh` moves it forward. [CAMBIOS.md](../../mati/CAMBIOS.md) has the details.

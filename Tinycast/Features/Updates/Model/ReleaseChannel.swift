@@ -15,7 +15,8 @@ enum ReleaseChannel: Sendable {
         }
     }
 
-    var updatesItself: Bool { self != .development }
+    /// Tinycast Mati: an official Beta would replace this patched build.
+    var updatesItself: Bool { self == .stable }
 
     /// Beta ships as a GitHub prerelease and stable does not; neither ever sees the other's.
     func accepts(prerelease: Bool) -> Bool {
