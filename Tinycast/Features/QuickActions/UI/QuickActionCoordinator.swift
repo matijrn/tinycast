@@ -238,6 +238,14 @@ final class QuickActionCoordinator {
             core.showMessage(error.localizedDescription, tone: .danger)
             return
         }
+        // Tinycast Mati: a chat can be followed up, which the floating panel cannot.
+        if settings.aiEnabled, store.settings.previewsResult(action),
+            let message = QuickActionChatPrompt.message(
+                for: action, selection: selection, to: targetLanguage)
+        {
+            core.quickAICoordinator.ask(message)
+            return
+        }
         let state = QuickActionPanelState(
             action: action, original: selection, targetLanguage: targetLanguage)
         let previews = store.settings.previewsResult(action)

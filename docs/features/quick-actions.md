@@ -331,3 +331,8 @@ failure handler, so automatic expansion stays silent as before.
 - Suites: `QuickActionTests` (action metadata, prompt boundaries, preview choices, routes and
   their repair) and
   `TextDiffTests` (exact chunks, coalescing, Unicode, ties, token boundaries and fast paths).
+
+## Tinycast Mati
+
+In this fork, a previewed custom action or Translate opens a new Quick AI chat instead of the panel
+while AI is on. [CAMBIOS.md](../../mati/CAMBIOS.md) has the details.
